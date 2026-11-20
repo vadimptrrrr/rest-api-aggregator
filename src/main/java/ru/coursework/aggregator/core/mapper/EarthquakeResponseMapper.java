@@ -65,7 +65,7 @@ public class EarthquakeResponseMapper implements ApiResponseMapper {
                 String status = props.path("status").asText("automatic");
                 int tsunami = props.path("tsunami").asInt(0);
 
-                double longitude = coords.size() > 0 ? coords.get(0).asDouble() : 0.0;
+                double longitude = !coords.isEmpty() ? coords.get(0).asDouble() : 0.0;
                 double latitude = coords.size() > 1 ? coords.get(1).asDouble() : 0.0;
                 double depthKm = coords.size() > 2 ? coords.get(2).asDouble() : 0.0;
 
