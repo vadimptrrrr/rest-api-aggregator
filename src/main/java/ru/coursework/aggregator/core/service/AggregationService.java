@@ -38,6 +38,11 @@ public class AggregationService {
             throw new IllegalArgumentException("At least one API source request must be provided");
         }
 
+        for (QueryRequest request : requests) {
+            ApiDataSource source = dataSourceRegistry.getSource(request.sourceName());
+            source.validateParams(request.queryParams());
+        }
+
         log.info("Starting poll for {} source(s), format={}, mode={}, file={}",
                 requests.size(), format, writeMode, filePath);
 
