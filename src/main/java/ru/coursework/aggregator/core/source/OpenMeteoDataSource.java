@@ -37,7 +37,30 @@ public class OpenMeteoDataSource implements ApiDataSource {
     }
 
     @Override
+    public void validateParams(Map<String, String> customQueryParams) {
+        if (customQueryParams == null || customQueryParams.isEmpty()) {
+            return;
+        }
+        if (customQueryParams.containsKey("latitude")) {
+            validateRange(customQueryParams.get("latitude"), "latitude", -90.0, 90.0);
+        }
+        if (customQueryParams.containsKey("longitude")) {
+            validateRange(customQueryParams.get("longitude"), "longitude", -180.0, 180.0);
+        }
+        if (customQueryParams.containsKey("current")) {
+            String current = customQueryParams.get("current");
+            if (current == null || !current.matches("[a-zA-Z0-9_,]+")) {
+                throw new IllegalArgumentException(
+                        "Invalid 'current' parameter for weather: '" + current + "'"
+                );
+            }
+        }
+    }
+
+    @Override
     public List<AggregatedRecord> fetchRecords(Map<String, String> customQueryParams) {
+        validateParams(customQueryParams);
+
         Map<String, String> effectiveParams = new LinkedHashMap<>();
         effectiveParams.put("latitude", "52.52");
         effectiveParams.put("longitude", "13.41");
@@ -51,6 +74,21 @@ public class OpenMeteoDataSource implements ApiDataSource {
         URI uri = URI.create(baseUrl + "?" + queryString);
         String rawJson = httpClient.get(uri);
         return responseMapper.mapToRecords(rawJson, queryString);
+    }
+
+    private void validateRange(String rawValue, String paramName, double min, double max) {
+        try {
+            double val = Double.parseDouble(rawValue);
+            if (Double.isNaN(val) || val < min || val > max) {
+                throw new IllegalArgumentException(
+                        "Parameter '" + paramName + "' for weather must be between " + min + " and " + max + ", got: " + rawValue
+                );
+            }
+        } catch (NumberFormatException | NullPointerException e) {
+            throw new IllegalArgumentException(
+                    "Parameter '" + paramName + "' for weather must be a valid number, got: '" + rawValue + "'"
+            );
+        }
     }
 
     private String buildQueryString(Map<String, String> params) {
