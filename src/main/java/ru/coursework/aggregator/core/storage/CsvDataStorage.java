@@ -4,6 +4,8 @@ import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVPrinter;
 import org.apache.commons.csv.CSVRecord;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import ru.coursework.aggregator.core.model.AggregatedRecord;
 import ru.coursework.aggregator.core.model.WriteMode;
 
@@ -25,6 +27,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class CsvDataStorage implements DataStorage {
+    private static final Logger log = LoggerFactory.getLogger(CsvDataStorage.class);
     private static final String[] HEADERS = {"id", "sourceName", "queryParams", "fetchedAt", "summary", "metrics"};
 
     @Override
@@ -57,15 +60,16 @@ public class CsvDataStorage implements DataStorage {
 
                 for (AggregatedRecord record : records) {
                     printer.printRecord(
-                            record.getId(),
-                            record.getSourceName(),
-                            record.getQueryParams(),
-                            record.getFetchedAt().toString(),
-                            record.getSummary(),
-                            serializeMetrics(record.getMetrics())
+                            record.id(),
+                            record.sourceName(),
+                            record.queryParams(),
+                            record.fetchedAt().toString(),
+                            record.summary(),
+                            serializeMetrics(record.metrics())
                     );
                 }
             }
+            log.debug("Wrote {} CSV record(s) to {} (mode={})", records.size(), filePath, writeMode);
         } catch (IOException e) {
             throw new IllegalStateException("Failed to write CSV data to file: " + filePath, e);
         }
@@ -112,7 +116,7 @@ public class CsvDataStorage implements DataStorage {
         }
         String normalized = sourceName.trim().toLowerCase();
         return readAll(filePath).stream()
-                .filter(r -> r.getSourceName().equalsIgnoreCase(normalized))
+                .filter(r -> r.sourceName().equalsIgnoreCase(normalized))
                 .toList();
     }
 
