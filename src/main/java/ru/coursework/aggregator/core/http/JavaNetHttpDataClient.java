@@ -1,5 +1,8 @@
 package ru.coursework.aggregator.core.http;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -9,6 +12,8 @@ import java.time.Duration;
 import java.util.Objects;
 
 public class JavaNetHttpDataClient implements HttpDataClient {
+    private static final Logger log = LoggerFactory.getLogger(JavaNetHttpDataClient.class);
+
     private final HttpClient httpClient;
     private final Duration requestTimeout;
 
@@ -19,6 +24,7 @@ public class JavaNetHttpDataClient implements HttpDataClient {
 
     @Override
     public String get(URI uri) {
+        log.debug("Sending GET request to {}", uri);
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(uri)
                 .timeout(requestTimeout)
@@ -31,13 +37,17 @@ public class JavaNetHttpDataClient implements HttpDataClient {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             int statusCode = response.statusCode();
             if (statusCode < 200 || statusCode >= 300) {
+                log.error("HTTP error {} from {}", statusCode, uri);
                 throw new HttpClientException("HTTP error " + statusCode + " when calling " + uri);
             }
+            log.debug("Received HTTP {} from {}", statusCode, uri);
             return response.body();
         } catch (IOException e) {
+            log.error("I/O error calling {}: {}", uri, e.getMessage());
             throw new HttpClientException("I/O error during HTTP request to " + uri, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            log.error("HTTP request interrupted for {}", uri);
             throw new HttpClientException("HTTP request interrupted for " + uri, e);
         }
     }
