@@ -17,7 +17,7 @@ public class ConsolePrinter {
     public void printPollSuccess(List<AggregatedRecord> records, Path filePath) {
         out.println("Successfully polled and saved " + records.size() + " record(s) to " + filePath.toAbsolutePath());
         for (AggregatedRecord record : records) {
-            out.printf("  [%s] (%s) -> %s%n", record.getSourceName(), record.getFetchedAt(), record.getSummary());
+            out.printf("  [%s] (%s) -> %s%n", record.sourceName(), record.fetchedAt(), record.summary());
         }
     }
 
@@ -33,12 +33,12 @@ public class ConsolePrinter {
             out.printf(
                     "%d. [%s] id=%s | time=%s | query=%s%n   Summary: %s%n   Metrics: %s%n",
                     i + 1,
-                    r.getSourceName(),
-                    r.getId(),
-                    r.getFetchedAt(),
-                    r.getQueryParams(),
-                    r.getSummary(),
-                    r.getMetrics()
+                    r.sourceName(),
+                    r.id(),
+                    r.fetchedAt(),
+                    r.queryParams(),
+                    r.summary(),
+                    r.metrics()
             );
         }
     }
