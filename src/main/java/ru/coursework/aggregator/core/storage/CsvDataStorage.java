@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -99,7 +100,7 @@ public class CsvDataStorage implements DataStorage {
                 ));
             }
             return result;
-        } catch (IOException e) {
+        } catch (IOException | DateTimeParseException e) {
             throw new IllegalStateException("Failed to read CSV data from file: " + filePath, e);
         }
     }
