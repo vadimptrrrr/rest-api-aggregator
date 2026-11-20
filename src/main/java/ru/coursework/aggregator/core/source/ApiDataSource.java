@@ -8,5 +8,7 @@ import java.util.Map;
 public interface ApiDataSource {
     String getSourceName();
 
+    void validateParams(Map<String, String> customQueryParams);
+
     List<AggregatedRecord> fetchRecords(Map<String, String> customQueryParams);
 }
