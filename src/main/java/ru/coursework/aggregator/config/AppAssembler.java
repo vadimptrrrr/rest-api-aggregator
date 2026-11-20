@@ -34,37 +34,53 @@ public final class AppAssembler {
     }
 
     public static CliRunner assembleCliRunner() {
-        ObjectMapper objectMapper = new ObjectMapper()
-                .registerModule(new JavaTimeModule())
-                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-
-        HttpClient rawHttpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .build();
-
-        HttpDataClient httpDataClient = new JavaNetHttpDataClient(rawHttpClient, Duration.ofSeconds(15));
-
-        List<ApiDataSource> sources = List.of(
-                new OpenMeteoDataSource(httpDataClient, new WeatherResponseMapper(objectMapper)),
-                new FrankfurterDataSource(httpDataClient, new CurrencyResponseMapper(objectMapper)),
-                new UsgsEarthquakeDataSource(httpDataClient, new EarthquakeResponseMapper(objectMapper))
-        );
-
-        DataSourceRegistry dataSourceRegistry = new DataSourceRegistry(sources);
-
-        Map<FileFormat, DataStorage> storages = Map.of(
-                FileFormat.JSON, new JsonDataStorage(objectMapper),
-                FileFormat.CSV, new CsvDataStorage()
-        );
-        DataStorageFactory storageFactory = new DataStorageFactory(storages);
-
-        AggregationService aggregationService = new AggregationService(dataSourceRegistry, storageFactory);
-
+        AggregationService aggregationService = createAggregationService();
         return new CliRunner(
                 new CliArgsParser(),
                 aggregationService,
                 new ConsolePrinter(System.out)
         );
+    }
+
+    private static AggregationService createAggregationService() {
+        ObjectMapper objectMapper = createObjectMapper();
+        HttpDataClient httpDataClient = createHttpDataClient();
+        DataSourceRegistry dataSourceRegistry = createDataSourceRegistry(objectMapper, httpDataClient);
+        DataStorageFactory storageFactory = createStorageFactory(objectMapper);
+        return new AggregationService(dataSourceRegistry, storageFactory);
+    }
+
+    private static ObjectMapper createObjectMapper() {
+        return new ObjectMapper()
+                .registerModule(new JavaTimeModule())
+                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    }
+
+    private static HttpDataClient createHttpDataClient() {
+        HttpClient rawHttpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
+        return new JavaNetHttpDataClient(rawHttpClient, Duration.ofSeconds(15));
+    }
+
+    private static DataSourceRegistry createDataSourceRegistry(
+            ObjectMapper objectMapper,
+            HttpDataClient httpDataClient
+    ) {
+        List<ApiDataSource> sources = List.of(
+                new OpenMeteoDataSource(httpDataClient, new WeatherResponseMapper(objectMapper)),
+                new FrankfurterDataSource(httpDataClient, new CurrencyResponseMapper(objectMapper)),
+                new UsgsEarthquakeDataSource(httpDataClient, new EarthquakeResponseMapper(objectMapper))
+        );
+        return new DataSourceRegistry(sources);
+    }
+
+    private static DataStorageFactory createStorageFactory(ObjectMapper objectMapper) {
+        Map<FileFormat, DataStorage> storages = Map.of(
+                FileFormat.JSON, new JsonDataStorage(objectMapper),
+                FileFormat.CSV, new CsvDataStorage()
+        );
+        return new DataStorageFactory(storages);
     }
 }
