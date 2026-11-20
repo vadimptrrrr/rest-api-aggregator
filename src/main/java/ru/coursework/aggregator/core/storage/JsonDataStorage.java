@@ -2,6 +2,8 @@ package ru.coursework.aggregator.core.storage;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import ru.coursework.aggregator.core.model.AggregatedRecord;
 import ru.coursework.aggregator.core.model.WriteMode;
 
@@ -14,6 +16,7 @@ import java.util.List;
 import java.util.Objects;
 
 public class JsonDataStorage implements DataStorage {
+    private static final Logger log = LoggerFactory.getLogger(JsonDataStorage.class);
     private static final TypeReference<List<AggregatedRecord>> LIST_TYPE = new TypeReference<>() {};
     private final ObjectMapper objectMapper;
 
@@ -40,6 +43,7 @@ public class JsonDataStorage implements DataStorage {
             combined.addAll(records);
 
             objectMapper.writerWithDefaultPrettyPrinter().writeValue(filePath.toFile(), combined);
+            log.debug("Wrote {} JSON record(s) to {} (mode={})", combined.size(), filePath, writeMode);
         } catch (IOException e) {
             throw new IllegalStateException("Failed to write JSON data to file: " + filePath, e);
         }
@@ -68,7 +72,7 @@ public class JsonDataStorage implements DataStorage {
         }
         String normalizedSource = sourceName.trim().toLowerCase();
         return readAll(filePath).stream()
-                .filter(record -> record.getSourceName().equalsIgnoreCase(normalizedSource))
+                .filter(record -> record.sourceName().equalsIgnoreCase(normalizedSource))
                 .toList();
     }
 }
