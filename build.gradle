@@ -29,6 +29,10 @@ dependencies {
     // CSV reading and writing (Apache Commons CSV)
     implementation 'org.apache.commons:commons-csv:1.11.0'
 
+    // Logging (SLF4J + Logback)
+    implementation 'org.slf4j:slf4j-api:2.0.16'
+    runtimeOnly 'ch.qos.logback:logback-classic:1.5.12'
+
     // Testing: JUnit 5 & Mockito
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.3'
     testImplementation 'org.mockito:mockito-core:5.12.0'
