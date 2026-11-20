@@ -1,5 +1,7 @@
 package ru.coursework.aggregator.cli;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import ru.coursework.aggregator.core.http.HttpClientException;
 import ru.coursework.aggregator.core.model.AggregatedRecord;
 import ru.coursework.aggregator.core.service.AggregationService;
@@ -8,6 +10,8 @@ import java.util.List;
 import java.util.Objects;
 
 public class CliRunner {
+    private static final Logger log = LoggerFactory.getLogger(CliRunner.class);
+
     private final CliArgsParser argsParser;
     private final AggregationService aggregationService;
     private final ConsolePrinter consolePrinter;
@@ -43,6 +47,7 @@ public class CliRunner {
             }
             return 0;
         } catch (IllegalArgumentException | IllegalStateException | HttpClientException e) {
+            log.error("CLI command failed: {}", e.getMessage());
             consolePrinter.printError(e.getMessage());
             return 1;
         }
