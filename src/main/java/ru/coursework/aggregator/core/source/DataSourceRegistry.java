@@ -5,7 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 public class DataSourceRegistry {
     private final Map<String, ApiDataSource> sourcesByName;
@@ -32,9 +31,5 @@ public class DataSourceRegistry {
             );
         }
         return source;
-    }
-
-    public Set<String> getAvailableSourceNames() {
-        return sourcesByName.keySet();
     }
 }
