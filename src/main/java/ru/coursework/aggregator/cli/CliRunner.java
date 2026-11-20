@@ -1,5 +1,6 @@
 package ru.coursework.aggregator.cli;
 
+import ru.coursework.aggregator.core.http.HttpClientException;
 import ru.coursework.aggregator.core.model.AggregatedRecord;
 import ru.coursework.aggregator.core.service.AggregationService;
 
@@ -41,7 +42,7 @@ public class CliRunner {
                 consolePrinter.printRecords(records, parsed.filePath(), parsed.sourceFilter());
             }
             return 0;
-        } catch (Exception e) {
+        } catch (IllegalArgumentException | IllegalStateException | HttpClientException e) {
             consolePrinter.printError(e.getMessage());
             return 1;
         }
