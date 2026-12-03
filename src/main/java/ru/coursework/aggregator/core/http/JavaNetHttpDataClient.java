@@ -24,6 +24,11 @@ public class JavaNetHttpDataClient implements HttpDataClient {
 
     @Override
     public String get(URI uri) {
+        Objects.requireNonNull(uri, "uri must not be null");
+        String scheme = uri.getScheme();
+        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+            throw new IllegalArgumentException("Unsupported URI scheme: " + scheme + ". Only http and https are allowed");
+        }
         log.debug("Sending GET request to {}", uri);
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(uri)
