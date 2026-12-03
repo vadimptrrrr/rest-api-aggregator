@@ -76,12 +76,12 @@ public class AppConfig {
         return new AggregationService(dataSourceRegistry, dataStorageFactory);
     }
 
-    @Bean(destroyMethod = "close")
+    @Bean(destroyMethod = "shutdown")
     public ExecutorService pollingExecutorService(PollingProperties properties) {
         return Executors.newFixedThreadPool(properties.getN());
     }
 
-    @Bean(destroyMethod = "close")
+    @Bean(destroyMethod = "shutdown")
     public ScheduledExecutorService pollingDelayScheduler() {
         return Executors.newSingleThreadScheduledExecutor();
     }
