@@ -86,7 +86,6 @@ public class PollingScheduler {
                 throw new PollingAlreadyRunningException("Polling is already running or stopping");
             }
 
-            // Prepare storage before publishing a running session or scheduling any work.
             DataStorage storage = dataStorageFactory.getStorage(format);
             if (writeMode == WriteMode.OVERWRITE) {
                 storage.save(Collections.emptyList(), filePath, WriteMode.OVERWRITE);

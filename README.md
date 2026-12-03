@@ -1,16 +1,16 @@
-# REST API data aggregator
+# REST API агрегатор данных
 
-A Java 17 / Spring Boot service that polls three public APIs in parallel, converts their responses to a shared record model, and stores the results as JSON or CSV. The polling scheduler is separate from the aggregation and storage services. The REST layer exposes polling controls and saved records.
+Сервис на Java 17 и Spring Boot, который параллельно опрашивает три открытых API, приводит ответы к общей модели записей и сохраняет результаты в JSON или CSV. Планировщик опроса отделён от сервисов агрегации и хранения. REST-слой предоставляет управление опросом и чтение сохранённых записей.
 
-## Public APIs
+## Открытые API
 
-| Source name | API | Endpoint and parameters |
+| Имя источника | API | Endpoint и параметры |
 | --- | --- | --- |
-| `weather` | [Open-Meteo Forecast API](https://open-meteo.com/en/docs) | `https://api.open-meteo.com/v1/forecast`; latitude, longitude, and current weather fields |
-| `currency` | [Frankfurter API](https://frankfurter.dev/) | `https://api.frankfurter.dev/v1/latest`; base currency, symbols, and amount |
-| `earthquake` | [USGS Earthquake Catalog](https://earthquake.usgs.gov/fdsnws/event/1/) | `https://earthquake.usgs.gov/fdsnws/event/1/query`; GeoJSON format, minimum magnitude, limit, and order |
+| `weather` | [Open-Meteo Forecast API](https://open-meteo.com/en/docs) | `https://api.open-meteo.com/v1/forecast`; широта, долгота и поля текущей погоды |
+| `currency` | [Frankfurter API](https://frankfurter.dev/) | `https://api.frankfurter.dev/v1/latest`; базовая валюта, список валют и сумма |
+| `earthquake` | [USGS Earthquake Catalog API](https://earthquake.usgs.gov/fdsnws/event/1/) | `https://earthquake.usgs.gov/fdsnws/event/1/query`; формат GeoJSON, минимальная магнитуда, лимит и сортировка |
 
-Each source validates its parameters, builds an encoded URL, and delegates HTTP to the common `HttpDataClient`. A source-specific mapper translates the response into `AggregatedRecord` objects containing `id`, `sourceName`, `queryParams`, `fetchedAt`, `summary`, and `metrics`.
+Каждый источник проверяет параметры, формирует URL с кодированными значениями и передаёт HTTP-запрос общему `HttpDataClient`. Специализированный mapper преобразует ответ API в объекты `AggregatedRecord` с полями `id`, `sourceName`, `queryParams`, `fetchedAt`, `summary` и `metrics`.
 
 ```text
 Open-Meteo ─┐                     ┌─ WeatherResponseMapper ─┐
@@ -22,40 +22,40 @@ REST controller -> PollingManagementService -> PollingScheduler -> DataStorage
                        └─ status / read ------------┴--------------------┴─ JSON or CSV
 ```
 
-## Build, run, and test
+## Сборка, запуск и тестирование
 
-The Gradle wrapper uses Java 17. The application listens on port `8080` by default.
+Gradle wrapper использует Java 17. По умолчанию приложение запускается на порту `8080`.
 
 ```bash
 ./gradlew check
 ./gradlew bootRun
 ```
 
-To build the executable application JAR:
+Чтобы собрать исполняемый JAR-файл приложения:
 
 ```bash
 ./gradlew bootJar
 java -jar build/libs/rest-api-aggregator-2.0.0.jar
 ```
 
-`./gradlew check` runs the unit and MockMvc tests and verifies the JaCoCo line coverage threshold of 70%. Tests mock the HTTP client; they do not contact the public APIs. HTML and XML coverage reports are written to `build/reports/jacoco/test/`.
+Команда `./gradlew check` запускает модульные тесты и тесты MockMvc, а также проверяет порог покрытия строк JaCoCo в 70%. HTTP-клиент в тестах заменяется mock-объектом, поэтому тесты не обращаются к открытым API. HTML- и XML-отчёты покрытия создаются в `build/reports/jacoco/test/`.
 
-## Configuration
+## Конфигурация
 
-The application reads `aggregator.polling` from `src/main/resources/application.yml`:
+Приложение читает секцию `aggregator.polling` из `src/main/resources/application.yml`:
 
-| Key | Meaning | Default |
+| Ключ | Назначение | Значение по умолчанию |
 | --- | --- | --- |
-| `n` | Maximum number of concurrent polling requests | `2` |
-| `t` | Delay in seconds between polls for each parameter set | `10` |
-| `format` | Saved record format: `json` or `csv` | `json` |
-| `write-mode` | `append` or `overwrite` when a polling session starts | `append` |
-| `file-path` | Relative or absolute destination used by polling and `/data` | `data/aggregated_data.json` |
-| `sources` | API names mapped to lists of parameter maps; each map is one recurring polling task | See YAML |
+| `n` | Максимальное количество одновременно выполняемых запросов | `2` |
+| `t` | Задержка в секундах между опросами каждого набора параметров | `10` |
+| `format` | Формат сохранения: `json` или `csv` | `json` |
+| `write-mode` | `append` или `overwrite` при запуске сессии опроса | `append` |
+| `file-path` | Относительный или абсолютный путь для опроса и `/data` | `data/aggregated_data.json` |
+| `sources` | Имена API, сопоставленные со списками наборов параметров; каждый набор становится отдельной периодической задачей | См. YAML |
 
-The checked-in YAML configures two parameter sets per API. A request body can override the parameter sets for selected source names while keeping other sources from YAML. `format` and `writeMode` in the start request override their YAML defaults. The file path remains YAML-configured. Paths containing a `..` segment and more than 1,000 total polling tasks are rejected.
+В версии конфигурации, которая хранится в репозитории, задано по два набора параметров для каждого API. Тело запроса может заменить наборы параметров только указанных источников, а остальные источники продолжат использовать настройки из YAML. Поля `format` и `writeMode` в запросе запуска имеют приоритет над значениями по умолчанию из YAML. Путь к файлу по-прежнему берётся из YAML. Пути с сегментом `..` и конфигурации более чем из 1 000 задач отклоняются.
 
-Example configuration:
+Пример конфигурации:
 
 ```yaml
 aggregator:
@@ -81,19 +81,19 @@ aggregator:
           orderby: "time"
 ```
 
-Supported source parameters:
+Поддерживаемые параметры источников:
 
-- `weather`: `latitude`, `longitude`, `current` (default coordinates and current fields are used when omitted).
-- `currency`: `base`, `symbols`, `amount` (defaults to EUR, USD/GBP/JPY/CHF, and 100).
-- `earthquake`: `format` (`geojson`), `minmagnitude`, `limit`, `orderby` (`time`, `time-asc`, `magnitude`, or `magnitude-asc`).
+- `weather`: `latitude`, `longitude`, `current` (если значения не указаны, используются координаты и поля текущей погоды по умолчанию).
+- `currency`: `base`, `symbols`, `amount` (по умолчанию используются EUR, USD/GBP/JPY/CHF и 100).
+- `earthquake`: `format` (`geojson`), `minmagnitude`, `limit`, `orderby` (`time`, `time-asc`, `magnitude` или `magnitude-asc`).
 
 ## REST API
 
-All responses use JSON. Polling begins asynchronously; the successful start response reports the session state and does not wait for an external API response.
+Все ответы имеют формат JSON. Опрос запускается асинхронно: успешный ответ на запуск сообщает состояние сессии и не ждёт ответа внешнего API.
 
-### Start polling
+### Запуск опроса
 
-`POST /polling/start`. The body is optional; omitted fields use YAML values. A provided source replaces only that source's configured parameter sets.
+`POST /polling/start`. Тело запроса необязательно; пропущенные поля берутся из YAML. Переданный источник заменяет только настроенные для него наборы параметров.
 
 ```bash
 curl -X POST http://localhost:8080/polling/start \
@@ -101,68 +101,68 @@ curl -X POST http://localhost:8080/polling/start \
   -d '{"sources":{"weather":[{"latitude":"40.71","longitude":"-74.01"}]},"format":"json","writeMode":"append"}'
 ```
 
-Example `200 OK` response (the other YAML-configured sources remain active):
+Пример ответа `200 OK` (остальные источники из YAML также остаются активными):
 
 ```json
 {"running":true,"activeSources":["weather","currency","earthquake"],"n":2,"t":10}
 ```
 
-Invalid formats, modes, source names, parameters, or empty task lists return `400 Bad Request`. Starting while polling is running or stopping returns `409 Conflict`:
+Неверный формат, режим записи, имя источника, параметры или пустой список задач дают `400 Bad Request`. Если опрос уже выполняется или останавливается, возвращается `409 Conflict`:
 
 ```json
 {"status":409,"error":"Polling is already running or stopping","timestamp":"2026-12-03T15:04:05Z"}
 ```
 
-Malformed JSON also returns `400 Bad Request`.
+Некорректный JSON также даёт `400 Bad Request`.
 
-### Stop polling
+### Остановка опроса
 
-`POST /polling/stop` stops future scheduled runs and waits for in-flight requests to finish. Calling it when already stopped is safe.
+`POST /polling/stop` отменяет будущие запланированные запуски и ждёт завершения текущих запросов. Повторный вызов после остановки безопасен.
 
 ```bash
 curl -X POST http://localhost:8080/polling/stop
 ```
 
-Example `200 OK` response:
+Пример ответа `200 OK`:
 
 ```json
 {"running":false,"activeSources":[],"n":2,"t":10}
 ```
 
-### Polling status
+### Состояние опроса
 
-`GET /polling/status` returns whether the scheduler is running, its active source names, concurrency limit, and interval.
+`GET /polling/status` возвращает признак работы планировщика, имена активных источников, ограничение параллелизма и интервал.
 
 ```bash
 curl http://localhost:8080/polling/status
 ```
 
-Example `200 OK` response:
+Пример ответа `200 OK`:
 
 ```json
 {"running":true,"activeSources":["weather","currency","earthquake"],"n":2,"t":10}
 ```
 
-### Read saved data
+### Чтение сохранённых данных
 
-`GET /data` returns all stored records. Add `?source=<name>` to filter by a known source.
+`GET /data` возвращает все сохранённые записи. Для фильтрации по известному источнику добавьте `?source=<name>`.
 
 ```bash
 curl 'http://localhost:8080/data?source=weather'
 ```
 
-Example `200 OK` response:
+Пример ответа `200 OK`:
 
 ```json
 [{"id":"a1b2c3","sourceName":"weather","queryParams":"latitude=52.52,longitude=13.41","fetchedAt":"2026-12-03T15:04:05Z","summary":"Weather at (52.52, 13.41) [Europe/Berlin]: 8.1 °C, humidity 70%, wind 5.2 km/h","metrics":{"latitude":52.52,"longitude":13.41,"temperature":8.1,"relative_humidity_pct":70,"wind_speed":5.2}}]
 ```
 
-An unknown `source` returns `400 Bad Request`; an absent file is treated as an empty data set. Stored records are read using the format selected by the last successfully started session (or the YAML default before any session starts).
+Неизвестное значение `source` даёт `400 Bad Request`; если файла ещё нет, возвращается пустой набор данных. Для чтения используется формат, выбранный при последнем успешно запущенном сеансе (или формат из YAML, если запуск ещё не выполнялся).
 
-## Polling audit log
+## Журнал аудита опроса
 
-`logs/polling.log` records an `[START]` event before each fetch and an `[END]` event afterward, with millisecond timestamps, source name, parameters, and outcome. Outcomes include `OK`, `TIMEOUT`, or `ERROR: ...`. Stopping cancels delayed polls, lets current requests finish, and prevents them from scheduling further work.
+Файл `logs/polling.log` записывает событие `[START]` перед каждым запросом и событие `[END]` после него. В записи присутствуют миллисекундная временная метка, имя источника, параметры и результат. Возможные результаты: `OK`, `TIMEOUT` или `ERROR: ...`. Остановка отменяет отложенные запуски, позволяет завершить текущие запросы и не даёт им планировать новую работу.
 
-## Report
+## Отчёт
 
-The coursework report and coverage snapshot are in [`COURSEWORK_REPORT.pdf`](COURSEWORK_REPORT.pdf). A private study breakdown is kept in the ignored `COURSEWORK_BREAKDOWN.md` file and is not part of the deliverables.
+Отчёт по курсовой работе и снимок покрытия находятся в [`COURSEWORK_REPORT.pdf`](COURSEWORK_REPORT.pdf). В файле `COURSEWORK_BREAKDOWN.md`, который добавлен в `.gitignore`, хранится учебный разбор проекта; он не входит в состав итоговых материалов.
