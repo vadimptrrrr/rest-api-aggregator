@@ -19,11 +19,13 @@
 
 ## 2. Сборка проекта (Gradle)
 
-Требуется **Java 17+** и **Gradle**:
+Требуется **Java 17+**. Gradle Wrapper уже включён в проект, поэтому отдельно устанавливать Gradle не нужно:
 
 ```bash
-gradle clean build
+./gradlew clean build
 ```
+
+В Windows запусти `gradlew.bat clean build`.
 
 После сборки создаётся исполняемый архив `build/libs/rest-api-aggregator-1.0.0.jar`.
 
