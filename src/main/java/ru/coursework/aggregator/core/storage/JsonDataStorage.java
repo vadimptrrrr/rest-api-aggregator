@@ -29,6 +29,7 @@ public class JsonDataStorage implements DataStorage {
         Objects.requireNonNull(records, "records must not be null");
         Objects.requireNonNull(filePath, "filePath must not be null");
         Objects.requireNonNull(writeMode, "writeMode must not be null");
+        validateFilePath(filePath);
 
         try {
             Path parent = filePath.getParent();
@@ -74,5 +75,17 @@ public class JsonDataStorage implements DataStorage {
         return readAll(filePath).stream()
                 .filter(record -> record.sourceName().equalsIgnoreCase(normalizedSource))
                 .toList();
+    }
+
+    private void validateFilePath(Path filePath) {
+        Path normalized = filePath.normalize();
+        for (Path part : normalized) {
+            if ("..".equals(part.toString())) {
+                throw new IllegalArgumentException("Path traversal ('..') is not allowed: " + filePath);
+            }
+        }
+        if (Files.isDirectory(normalized)) {
+            throw new IllegalArgumentException("File path must not be a directory: " + filePath);
+        }
     }
 }
