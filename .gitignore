@@ -1,12 +1,13 @@
 .gradle/
 build/
-!gradle/wrapper/gradle-wrapper.jar
 *.class
 *.log
 *.jar
+!gradle/wrapper/gradle-wrapper.jar
 .idea/
 *.iml
 .vscode/
 .DS_Store
 aggregated_data.json
 aggregated_data.csv
+COURSEWORK_BREAKDOWN.*
