@@ -43,7 +43,16 @@ public class CliArgsParser {
 
         FileFormat format = FileFormat.fromString(options.getOrDefault("format", "json"));
         String defaultFileName = format == FileFormat.JSON ? "aggregated_data.json" : "aggregated_data.csv";
-        Path filePath = Path.of(options.getOrDefault("file", defaultFileName));
+        String rawFile = options.getOrDefault("file", defaultFileName);
+        if (rawFile.isBlank()) {
+            throw new IllegalArgumentException("File path must not be empty");
+        }
+        Path filePath = Path.of(rawFile).normalize();
+        for (Path part : filePath) {
+            if ("..".equals(part.toString())) {
+                throw new IllegalArgumentException("Path traversal ('..') is not allowed in --file");
+            }
+        }
 
         if (commandType == CliArguments.CommandType.READ) {
             String sourceFilter = options.get("source");
