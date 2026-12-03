@@ -63,7 +63,7 @@ public class AppConfig {
     public DataStorageFactory dataStorageFactory(ObjectMapper objectMapper) {
         Map<FileFormat, DataStorage> storages = Map.of(
                 FileFormat.JSON, new JsonDataStorage(objectMapper),
-                FileFormat.CSV, new CsvDataStorage()
+                FileFormat.CSV, new CsvDataStorage(objectMapper)
         );
         return new DataStorageFactory(storages);
     }

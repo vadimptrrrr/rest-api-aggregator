@@ -14,6 +14,7 @@ import ru.coursework.aggregator.web.dto.StartPollingRequest;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -50,16 +51,18 @@ public class PollingManagementService {
 
         FileFormat format = FileFormat.fromString(rawFormat);
         WriteMode writeMode = WriteMode.fromString(rawWriteMode);
-        Path filePath = resolveValidatedPath(properties.getFilePath());
-
-        Map<String, List<Map<String, String>>> effectiveSources =
-                (request != null && request.sources() != null && !request.sources().isEmpty())
-                        ? request.sources()
-                        : properties.getSources();
+        Map<String, List<Map<String, String>>> effectiveSources = new LinkedHashMap<>(properties.getSources());
+        if (request != null && request.sources() != null) {
+            request.sources().forEach((sourceName, parameterSets) -> {
+                effectiveSources.keySet().removeIf(configuredName -> configuredName.equalsIgnoreCase(sourceName));
+                effectiveSources.put(sourceName, parameterSets);
+            });
+        }
 
         List<QueryRequest> tasks = buildAndValidateTasks(effectiveSources);
-        this.currentFormat = format;
+        Path filePath = resolveValidatedPath(properties.getFilePath());
         pollingScheduler.start(tasks, format, writeMode, filePath);
+        this.currentFormat = format;
         return getStatus();
     }
 
@@ -98,6 +101,11 @@ public class PollingManagementService {
                 throw new IllegalArgumentException("Parameter sets must not be empty for source: " + sourceName);
             }
             for (Map<String, String> paramSet : paramSets) {
+                if (tasks.size() >= PollingProperties.MAX_TASK_COUNT) {
+                    throw new IllegalArgumentException(
+                            "At most " + PollingProperties.MAX_TASK_COUNT + " polling tasks may be configured"
+                    );
+                }
                 source.validateParams(paramSet);
                 tasks.add(new QueryRequest(sourceName, paramSet));
             }

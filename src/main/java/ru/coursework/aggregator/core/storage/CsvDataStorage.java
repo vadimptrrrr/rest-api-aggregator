@@ -1,5 +1,7 @@
 package ru.coursework.aggregator.core.storage;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVPrinter;
@@ -29,6 +31,16 @@ import java.util.stream.Collectors;
 public class CsvDataStorage implements DataStorage {
     private static final Logger log = LoggerFactory.getLogger(CsvDataStorage.class);
     private static final String[] HEADERS = {"id", "sourceName", "queryParams", "fetchedAt", "summary", "metrics"};
+    private static final TypeReference<Map<String, Object>> METRICS_TYPE = new TypeReference<>() {};
+    private final ObjectMapper objectMapper;
+
+    public CsvDataStorage() {
+        this(new ObjectMapper());
+    }
+
+    public CsvDataStorage(ObjectMapper objectMapper) {
+        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+    }
 
     @Override
     public synchronized void save(List<AggregatedRecord> records, Path filePath, WriteMode writeMode) {
@@ -122,39 +134,21 @@ public class CsvDataStorage implements DataStorage {
     }
 
     private String serializeMetrics(Map<String, Object> metrics) {
-        if (metrics == null || metrics.isEmpty()) {
-            return "";
+        try {
+            return objectMapper.writeValueAsString(metrics == null ? Map.of() : metrics);
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to serialize CSV metrics", e);
         }
-        return metrics.entrySet().stream()
-                .map(e -> e.getKey() + "=" + e.getValue())
-                .collect(Collectors.joining(";"));
     }
 
     private Map<String, Object> deserializeMetrics(String serialized) {
-        Map<String, Object> metrics = new LinkedHashMap<>();
-        if (serialized == null || serialized.isBlank()) {
-            return metrics;
-        }
-        String[] pairs = serialized.split(";");
-        for (String pair : pairs) {
-            int idx = pair.indexOf('=');
-            if (idx > 0) {
-                String key = pair.substring(0, idx).trim();
-                String value = pair.substring(idx + 1).trim();
-                metrics.put(key, parsePrimitiveOrString(value));
-            }
-        }
-        return metrics;
-    }
-
-    private Object parsePrimitiveOrString(String value) {
         try {
-            if (value.contains(".")) {
-                return Double.parseDouble(value);
+            if (serialized == null || serialized.isBlank()) {
+                return new LinkedHashMap<>();
             }
-            return Long.parseLong(value);
-        } catch (NumberFormatException ignored) {
-            return value;
+            return objectMapper.readValue(serialized, METRICS_TYPE);
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to deserialize CSV metrics", e);
         }
     }
 

@@ -43,9 +43,12 @@ public class PollingScheduler {
 
     private final Object lifecycleLock = new Object();
     private final AtomicLong sessionId = new AtomicLong(0);
-    private final List<ScheduledFuture<?>> pendingDelays = new ArrayList<>();
+    private final List<TaskState> taskStates = new ArrayList<>();
     private final Set<String> activeSources = new LinkedHashSet<>();
     private volatile boolean running = false;
+    private boolean stopping = false;
+    private boolean awaitingStop;
+    private int inFlightTasks;
 
     public PollingScheduler(
             ExecutorService pollingExecutorService,
@@ -65,52 +68,70 @@ public class PollingScheduler {
 
     public void start(List<QueryRequest> tasks, FileFormat format, WriteMode writeMode, Path filePath) {
         Objects.requireNonNull(tasks, "tasks must not be null");
+        Objects.requireNonNull(format, "format must not be null");
+        Objects.requireNonNull(writeMode, "writeMode must not be null");
+        Objects.requireNonNull(filePath, "filePath must not be null");
         if (tasks.isEmpty()) {
             throw new IllegalArgumentException("At least one polling task must be specified");
         }
+        if (tasks.size() > PollingProperties.MAX_TASK_COUNT) {
+            throw new IllegalArgumentException(
+                    "At most " + PollingProperties.MAX_TASK_COUNT + " polling tasks may be configured"
+            );
+        }
 
+        RuntimeException submissionFailure = null;
         synchronized (lifecycleLock) {
-            if (running) {
-                throw new PollingAlreadyRunningException("Polling is already running");
-            }
-            running = true;
-            long currentSession = sessionId.incrementAndGet();
-            pendingDelays.clear();
-            activeSources.clear();
-            for (QueryRequest task : tasks) {
-                activeSources.add(task.sourceName());
+            if (running || stopping) {
+                throw new PollingAlreadyRunningException("Polling is already running or stopping");
             }
 
+            // Prepare storage before publishing a running session or scheduling any work.
             DataStorage storage = dataStorageFactory.getStorage(format);
-            WriteMode effectiveFirstMode = writeMode;
-
-            // If initial mode is OVERWRITE, reset file once before concurrent tasks start appending
-            if (effectiveFirstMode == WriteMode.OVERWRITE) {
+            if (writeMode == WriteMode.OVERWRITE) {
                 storage.save(Collections.emptyList(), filePath, WriteMode.OVERWRITE);
             }
 
+            long currentSession = sessionId.incrementAndGet();
+            taskStates.clear();
+            activeSources.clear();
             for (QueryRequest task : tasks) {
-                submitTask(task, storage, filePath, currentSession);
+                TaskState state = new TaskState(task, storage, filePath, currentSession);
+                taskStates.add(state);
+                activeSources.add(task.sourceName());
             }
-            log.info("Started polling scheduler (session={}, tasks={}, n={}, t={}s)",
-                    currentSession, tasks.size(), properties.getN(), properties.getT());
+            running = true;
+
+            for (TaskState state : taskStates) {
+                if (!submitTaskLocked(state)) {
+                    submissionFailure = new IllegalStateException("Polling executor rejected a task");
+                    awaitingStop = true;
+                    stopLocked();
+                    break;
+                }
+            }
+            if (submissionFailure == null) {
+                log.info("Started polling scheduler (session={}, tasks={}, n={}, t={}s)",
+                        currentSession, tasks.size(), properties.getN(), properties.getT());
+            }
+        }
+
+        if (submissionFailure != null) {
+            awaitInFlightTasks();
+            throw submissionFailure;
         }
     }
 
     public void stop() {
         synchronized (lifecycleLock) {
-            if (!running) {
+            if (!running && !stopping) {
                 return;
             }
-            running = false;
-            sessionId.incrementAndGet();
-            for (ScheduledFuture<?> future : pendingDelays) {
-                future.cancel(false);
-            }
-            pendingDelays.clear();
-            activeSources.clear();
-            log.info("Stopped polling scheduler");
+            awaitingStop = true;
+            stopLocked();
         }
+        awaitInFlightTasks();
+        log.info("Stopped polling scheduler");
     }
 
     @PreDestroy
@@ -150,57 +171,125 @@ public class PollingScheduler {
         return properties.getT();
     }
 
-    private void submitTask(QueryRequest task, DataStorage storage, Path filePath, long taskSession) {
-        if (!running || sessionId.get() != taskSession || pollingExecutorService.isShutdown()) {
-            return;
+    private boolean submitTaskLocked(TaskState state) {
+        if (!running || sessionId.get() != state.sessionId || pollingExecutorService.isShutdown()) {
+            return false;
         }
+        inFlightTasks++;
         try {
-            pollingExecutorService.submit(() -> executeAndReschedule(task, storage, filePath, taskSession));
-        } catch (RejectedExecutionException ignored) {
-            // Executor is shutting down
+            pollingExecutorService.submit(() -> executeTask(state));
+            return true;
+        } catch (RejectedExecutionException e) {
+            completeTask();
+            return false;
         }
     }
 
-    private void executeAndReschedule(QueryRequest task, DataStorage storage, Path filePath, long taskSession) {
-        if (!running || sessionId.get() != taskSession) {
-            return;
-        }
-
-        auditLogger.logStart(task.sourceName(), task.queryParams());
-        String outcome = "OK";
+    private void executeTask(TaskState state) {
+        boolean shouldAudit = false;
+        String outcome = "ERROR: task did not complete";
         try {
-            ApiDataSource source = dataSourceRegistry.getSource(task.sourceName());
-            List<AggregatedRecord> records = source.fetchRecords(task.queryParams());
-            storage.save(records, filePath, WriteMode.APPEND);
-        } catch (HttpClientException e) {
-            if (isTimeout(e)) {
-                outcome = "TIMEOUT";
-            } else {
-                outcome = "ERROR: " + e.getMessage();
+            synchronized (lifecycleLock) {
+                if (!running || sessionId.get() != state.sessionId) {
+                    return;
+                }
             }
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            outcome = "ERROR: " + e.getMessage();
+
+            shouldAudit = true;
+            try {
+                auditLogger.logStart(state.request.sourceName(), state.request.queryParams());
+                ApiDataSource source = dataSourceRegistry.getSource(state.request.sourceName());
+                List<AggregatedRecord> records = source.fetchRecords(state.request.queryParams());
+                state.storage.save(records, state.filePath, WriteMode.APPEND);
+                outcome = "OK";
+            } catch (HttpClientException e) {
+                outcome = isTimeout(e) ? "TIMEOUT" : "ERROR: " + e.getMessage();
+            } catch (RuntimeException e) {
+                outcome = "ERROR: " + safeMessage(e);
+            } finally {
+                if (shouldAudit) {
+                    try {
+                        auditLogger.logEnd(state.request.sourceName(), state.request.queryParams(), outcome);
+                    } catch (RuntimeException e) {
+                        log.error("Failed to write polling end audit event for '{}'", state.request.sourceName(), e);
+                    } finally {
+                        scheduleNextRun(state);
+                    }
+                }
+            }
         } finally {
-            auditLogger.logEnd(task.sourceName(), task.queryParams(), outcome);
-            scheduleNextRun(task, storage, filePath, taskSession);
+            completeTask();
         }
     }
 
-    private void scheduleNextRun(QueryRequest task, DataStorage storage, Path filePath, long taskSession) {
+    private void scheduleNextRun(TaskState state) {
         synchronized (lifecycleLock) {
-            if (!running || sessionId.get() != taskSession || pollingDelayScheduler.isShutdown()) {
+            if (!running || sessionId.get() != state.sessionId || pollingDelayScheduler.isShutdown()) {
                 return;
             }
             try {
-                ScheduledFuture<?> future = pollingDelayScheduler.schedule(
-                        () -> submitTask(task, storage, filePath, taskSession),
+                state.delayFuture = pollingDelayScheduler.schedule(
+                        () -> runScheduledTask(state),
                         properties.getT(),
                         TimeUnit.SECONDS
                 );
-                pendingDelays.add(future);
-            } catch (RejectedExecutionException ignored) {
-                // Scheduler is shutting down
+            } catch (RejectedExecutionException e) {
+                log.error("Polling delay scheduler rejected the next run for '{}'", state.request.sourceName(), e);
+                stopLocked();
             }
+        }
+    }
+
+    private void runScheduledTask(TaskState state) {
+        synchronized (lifecycleLock) {
+            state.delayFuture = null;
+            if (running && sessionId.get() == state.sessionId && !submitTaskLocked(state)) {
+                log.error("Polling executor rejected the next run for '{}'", state.request.sourceName());
+                stopLocked();
+            }
+        }
+    }
+
+    private void stopLocked() {
+        running = false;
+        stopping = inFlightTasks > 0;
+        sessionId.incrementAndGet();
+        for (TaskState state : taskStates) {
+            if (state.delayFuture != null) {
+                state.delayFuture.cancel(false);
+                state.delayFuture = null;
+            }
+        }
+        taskStates.clear();
+        activeSources.clear();
+    }
+
+    private void completeTask() {
+        synchronized (lifecycleLock) {
+            inFlightTasks--;
+            if (stopping && inFlightTasks == 0 && !awaitingStop) {
+                stopping = false;
+            }
+            lifecycleLock.notifyAll();
+        }
+    }
+
+    private void awaitInFlightTasks() {
+        boolean interrupted = false;
+        synchronized (lifecycleLock) {
+            while (inFlightTasks > 0) {
+                try {
+                    lifecycleLock.wait();
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+            awaitingStop = false;
+            stopping = false;
+            lifecycleLock.notifyAll();
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -212,7 +301,27 @@ public class PollingScheduler {
             }
             cause = cause.getCause();
         }
-        String msg = e.getMessage();
-        return msg != null && msg.toLowerCase().contains("timed out");
+        String message = e.getMessage();
+        return message != null && message.toLowerCase().contains("timed out");
+    }
+
+    private String safeMessage(RuntimeException e) {
+        String message = e.getMessage();
+        return message == null || message.isBlank() ? e.getClass().getSimpleName() : message;
+    }
+
+    private static final class TaskState {
+        private final QueryRequest request;
+        private final DataStorage storage;
+        private final Path filePath;
+        private final long sessionId;
+        private ScheduledFuture<?> delayFuture;
+
+        private TaskState(QueryRequest request, DataStorage storage, Path filePath, long sessionId) {
+            this.request = request;
+            this.storage = storage;
+            this.filePath = filePath;
+            this.sessionId = sessionId;
+        }
     }
 }

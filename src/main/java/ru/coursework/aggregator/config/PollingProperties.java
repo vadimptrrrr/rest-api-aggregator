@@ -8,6 +8,8 @@ import java.util.Map;
 
 @ConfigurationProperties(prefix = "aggregator.polling")
 public class PollingProperties {
+    public static final int MAX_TASK_COUNT = 1000;
+
     private int n = 2;
     private long t = 10;
     private String format = "json";
